@@ -80,11 +80,19 @@ describe('flow sankey tooltip', () => {
     const tokenNode = spec.data[0].values[0].nodes.find(
       (node: Record<string, unknown>) => node.key === 'token:11'
     )
-    const title = spec.tooltip.mark.title.value(tokenNode)
+    const tokenLink = spec.data[0].values[0].links.find(
+      (link: Record<string, unknown>) =>
+        link.source === 'token:11' || link.target === 'token:11'
+    )
+    const nodeTitle = spec.tooltip.mark.title.value(tokenNode)
+    const linkTitle = spec.tooltip.mark.title.value(tokenLink)
 
-    const root = new TitleRenderingTooltipHandler().renderTitle(title)
+    const nodeRoot = new TitleRenderingTooltipHandler().renderTitle(nodeTitle)
+    const linkRoot = new TitleRenderingTooltipHandler().renderTitle(linkTitle)
 
-    expect(root.querySelector('b')).toBeNull()
-    expect(root.textContent).toContain(markupName)
+    expect(nodeRoot.querySelector('b')).toBeNull()
+    expect(nodeRoot.textContent).toContain(markupName)
+    expect(linkRoot.querySelector('b')).toBeNull()
+    expect(linkRoot.textContent).toContain(markupName)
   })
 })

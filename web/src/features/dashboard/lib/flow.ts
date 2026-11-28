@@ -1119,6 +1119,15 @@ function tooltipMetricLines(
   ]
 }
 
+function escapeTooltipTitle(value: unknown): string {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;')
+}
+
 export function buildFlowSankeySpec(
   flow: DashboardFlowGraph,
   title: string,
@@ -1330,9 +1339,14 @@ export function buildFlowSankeySpec(
             if (source && target) {
               const sourceLabel = sankeyDatumValue(datum, 'sourceLabel')
               const targetLabel = sankeyDatumValue(datum, 'targetLabel')
-              return `${sourceLabel ?? source} -> ${targetLabel ?? target}`
+              return escapeTooltipTitle(
+                `${sourceLabel ?? source} -> ${targetLabel ?? target}`
+              )
             }
-            return `${sankeyDatumValue(datum, 'name') ?? sankeyDatumValue(datum, 'rawLabel') ?? ''}`
+            return escapeTooltipTitle(
+              sankeyDatumValue(datum, 'name') ??
+                sankeyDatumValue(datum, 'rawLabel')
+            )
           },
         },
         content: tooltipMetricLines(valueFormatter, labels),
