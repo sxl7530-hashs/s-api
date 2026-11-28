@@ -136,6 +136,8 @@ export type TaskPluginOption = {
   balance?: boolean
   /** The client paths of the plugin's relay routes. */
   relayPaths?: string[] | null
+  /** The relay routes a channel of the plugin can switch on or off. */
+  relayRoutes?: PluginRelayRoute[] | null
   /** A channel of the plugin can serve the Responses WebSocket. */
   responsesWebsocket?: boolean
 }
@@ -147,6 +149,18 @@ export async function getAzureBackgroundDefault(): Promise<boolean> {
     data: { enabled: boolean }
   }>('/api/channel/azure_background_default')
   return requireServerSuccess(response.data).data.enabled === true
+}
+
+/** A relay route of a plugin, as a channel switches it. */
+export type PluginRelayRoute = {
+  /** Its name in the channel's plugin_routes. */
+  key: string
+  incoming_path: string
+  upstream_path: string
+  converter?: string
+  models?: string[] | null
+  /** Whether a channel that has not switched it serves it. */
+  default_enabled: boolean
 }
 
 /** The plugins a channel can be bound to: request processing alone is not one. */
