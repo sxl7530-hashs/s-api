@@ -915,6 +915,7 @@ func awsStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor) (
 		pingEvents = ticker.C
 	}
 	var responseErr *types.NewAPIError
+	started := false
 streamLoop:
 	for {
 		select {
@@ -949,9 +950,10 @@ streamLoop:
 				info.SetFirstResponseTime()
 				respErr := claude.HandleStreamResponseData(c, info, claudeInfo, string(v.Value.Bytes))
 				if respErr != nil {
-					responseErr = respErr
-					break streamLoop
+					usage, err := claude.HandleStartedStreamError(c, info, claudeInfo, started, respErr)
+					return err, usage
 				}
+				started = true
 			case *bedrockruntimeTypes.UnknownUnionMember:
 				fmt.Println(common.LogText("unknown tag: %v", v.Tag))
 				responseErr = types.NewError(errors.New("unknown response type"), types.ErrorCodeInvalidRequest)
@@ -983,11 +985,8 @@ streamLoop:
 			info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonScannerErr, responseErr)
 			info.StreamStatus.RecordError("Bedrock response stream failed")
 			info.StreamStatus.MarkFailed(string(responseErr.GetErrorCode()), string(responseErr.GetErrorType()), responseErr.StatusCode)
-			if !c.Writer.Written() {
-				return responseErr, nil
-			}
-			// The response has started: settle its observed usage without replaying
-			// the request or emitting a successful terminal event.
+			usage, err := claude.HandleStartedStreamError(c, info, claudeInfo, started || c.Writer.Written(), responseErr)
+			return err, usage
 		} else {
 			info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonDone, nil)
 			service.RecordBedrockNonThrottle(info.ChannelId, info.ChannelSetting.BedrockProtection)

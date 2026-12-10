@@ -192,7 +192,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 				}
 			}
 		}
-	})
+	}, helper.WithFirstResponsePredicate(hasOpenAIStreamOutput))
 
 	info.StreamStatus.RequireTerminal()
 	if c.Request.Context().Err() != nil && streamErr == nil {
