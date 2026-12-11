@@ -15,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/tokenkit"
 
 	"github.com/MoeForge/moego/ojson"
@@ -260,6 +261,12 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		}
 	}
 
+	if containStreamUsage && model_setting.IsChannelUsageMetricsEnabled() {
+		info.ChannelMetricsUsage = dto.CloneBillingUsage(usage.BillingUsage)
+		if info.ChannelMetricsUsage == nil {
+			info.ChannelMetricsUsage = dto.NewOpenAIChatBillingUsage(usage)
+		}
+	}
 	if !containStreamUsage {
 		usage = service.ResponseText2Usage(c, responseTextBuilder.String(), info.UpstreamModelName, info.GetEstimatePromptTokens())
 		usage.CompletionTokens += toolCount * 7
@@ -405,6 +412,12 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 		forceFormat = true
 	}
 
+	if model_setting.IsChannelUsageMetricsEnabled() {
+		info.ChannelMetricsUsage = dto.CloneBillingUsage(simpleResponse.Usage.BillingUsage)
+		if info.ChannelMetricsUsage == nil {
+			info.ChannelMetricsUsage = dto.NewOpenAIChatBillingUsage(&simpleResponse.Usage)
+		}
+	}
 	usageModified := false
 	if simpleResponse.Usage.PromptTokens == 0 {
 		completionTokens := simpleResponse.Usage.CompletionTokens

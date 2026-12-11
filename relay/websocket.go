@@ -50,7 +50,7 @@ func WssHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.
 		defer unregister()
 	}
 
-	usage, newAPIError := adaptor.DoResponse(c, nil, info)
+	usage, newAPIError := doChannelResponse(adaptor, c, nil, info)
 	if newAPIError != nil {
 		// reset status code 重置状态码
 		service.ResetStatusCode(newAPIError, statusCodeMappingStr)

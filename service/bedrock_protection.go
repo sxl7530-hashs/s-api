@@ -282,7 +282,7 @@ func markBedrockActualUsageDropped(channelID int) {
 }
 
 func runBedrockActualUsageWorker() {
-	ticker := time.NewTicker(100 * time.Millisecond)
+	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for range ticker.C {
 		flushBedrockActualUsageBatch()
@@ -466,9 +466,10 @@ func GetBedrockUsage(channelIDs []int) map[int]BedrockUsage {
 			return result
 		}
 	}
+	allChannels := model_setting.IsChannelUsageMetricsEnabled()
 	eligibleIDs := make([]int, 0, len(channels))
 	for _, channel := range channels {
-		if channel.Type != constant.ChannelTypeAws {
+		if channel.Type != constant.ChannelTypeAws && !allChannels {
 			continue
 		}
 		eligibleIDs = append(eligibleIDs, channel.Id)

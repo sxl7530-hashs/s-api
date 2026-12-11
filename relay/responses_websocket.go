@@ -317,6 +317,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			recordResponsesWSPluginError(c, info, apiErr)
 			return apiErr
 		}
+		service.RecordChannelActualAttempt(info.ChannelId, info.ChannelType)
 		if err := s.writeTarget(websocket.TextMessage, payload); err != nil {
 			state.closeCode = websocket.CloseInternalServerErr
 			return types.NewError(err, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
@@ -371,6 +372,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			if !s.setTarget(target) {
 				return types.NewError(context.Canceled, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
 			}
+			service.RecordChannelActualAttempt(info.ChannelId, info.ChannelType)
 			if err := s.writeTarget(websocket.TextMessage, payload); err != nil {
 				state.closeCode = websocket.CloseInternalServerErr
 				return types.NewError(err, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
@@ -459,7 +461,9 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				finishSocket()
 				info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonScannerErr, incoming.err)
 				state.closeCode, state.closeReason = websocket.CloseInternalServerErr, "upstream connection closed"
-				ConsumeResponsesQuota(c, info, accumulator.Finish())
+				usage := accumulator.Finish()
+				recordChannelResponseUsage(info, usage)
+				ConsumeResponsesQuota(c, info, usage)
 				return nil
 			}
 			info.SetFirstResponseTime()
@@ -520,7 +524,9 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 						if ambiguous {
 							state.closeCode = websocket.CloseInternalServerErr
 						}
-						ConsumeResponsesQuota(c, info, accumulator.Finish())
+						usage := accumulator.Finish()
+						recordChannelResponseUsage(info, usage)
+						ConsumeResponsesQuota(c, info, usage)
 						return nil
 					}
 					if rejection.Error == nil {
@@ -553,7 +559,9 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				}
 				info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonDone, nil)
 				state.terminal = terminalOf(incoming)
-				ConsumeResponsesQuota(c, info, accumulator.Finish())
+				usage := accumulator.Finish()
+				recordChannelResponseUsage(info, usage)
+				ConsumeResponsesQuota(c, info, usage)
 				return nil
 			}
 			if stopErr == nil {
@@ -609,11 +617,15 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			finishSocket()
 			info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonTimeout, context.DeadlineExceeded)
 			state.closeCode, state.closeReason = websocket.CloseInternalServerErr, "upstream response timed out"
-			ConsumeResponsesQuota(c, info, accumulator.Finish())
+			usage := accumulator.Finish()
+			recordChannelResponseUsage(info, usage)
+			ConsumeResponsesQuota(c, info, usage)
 			return nil
 		case <-s.ctx.Done():
 			info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonClientGone, s.ctx.Err())
-			ConsumeResponsesQuota(c, info, accumulator.Finish())
+			usage := accumulator.Finish()
+			recordChannelResponseUsage(info, usage)
+			ConsumeResponsesQuota(c, info, usage)
 			return nil
 		}
 	}

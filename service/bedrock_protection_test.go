@@ -653,3 +653,80 @@ func TestBedrockCooldownCanUseWindowRatio(t *testing.T) {
 
 	assert.True(t, IsBedrockCoolingDown(9, settings))
 }
+
+func TestChannelActualTokensExcludeEstimatesAndAvoidDoubleCounting(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		usage *dto.BillingUsage
+		total int
+		known bool
+	}{
+		{name: "missing"},
+		{name: "estimated", usage: &dto.BillingUsage{Estimated: true, OpenAIUsage: &dto.Usage{TotalTokens: 900}}},
+		{name: "openai cached and reasoning included in total", usage: dto.NewOpenAIChatBillingUsage(&dto.Usage{PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120, PromptTokensDetails: dto.InputTokenDetails{CachedTokens: 80}, CompletionTokenDetails: dto.OutputTokenDetails{ReasoningTokens: 10}}), total: 120, known: true},
+		{name: "responses aliases", usage: dto.NewOpenAIResponsesBillingUsage(&dto.Usage{InputTokens: 80, OutputTokens: 20}), total: 100, known: true},
+		{name: "claude cache input excluded from input_tokens", usage: dto.NewClaudeMessagesBillingUsage(&dto.ClaudeUsage{InputTokens: 10, OutputTokens: 5, CacheReadInputTokens: 80, CacheCreationInputTokens: 20}), total: 115, known: true},
+		{name: "gemini native total includes thoughts and cache", usage: dto.NewGeminiChatBillingUsage(&dto.GeminiUsageMetadata{TotalTokenCount: 150, PromptTokenCount: 100, CandidatesTokenCount: 20, ThoughtsTokenCount: 30, CachedContentTokenCount: 80}), total: 150, known: true},
+		{name: "negative", usage: &dto.BillingUsage{OpenAIUsage: &dto.Usage{TotalTokens: -1}}},
+		{name: "overflow", usage: &dto.BillingUsage{OpenAIUsage: &dto.Usage{PromptTokens: 2147483647, CompletionTokens: 1}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			total, known := channelActualTokens(tc.usage)
+			assert.Equal(t, tc.total, total)
+			assert.Equal(t, tc.known, known)
+		})
+	}
+}
+
+func TestAllChannelMetricsAreIndependentFromAWSLimiter(t *testing.T) {
+	useBedrockProtectionRedis(t)
+	db := setupChannelSelectAutoGroupsTest(t)
+	global := model_setting.GetGlobalSettings()
+	old := *global
+	t.Cleanup(func() { *global = old })
+	global.ChannelUsageMetricsEnabled = false
+	global.AwsUsageMetricsEnabled = false
+	for _, ch := range []*model.Channel{{Id: 701, Type: constant.ChannelTypeOpenAI}, {Id: 702, Type: constant.ChannelTypeAws}, {Id: 703, Type: constant.ChannelTypeGemini}} {
+		require.NoError(t, db.Create(ch).Error)
+	}
+	model.InitChannelCache()
+	RecordChannelActualAttempt(701, constant.ChannelTypeOpenAI)
+	FlushBedrockActualUsage()
+	assert.Empty(t, GetBedrockUsage([]int{701, 702, 703}))
+	global.ChannelUsageMetricsEnabled = true
+	require.True(t, model_setting.IsAwsUsageMetricsEnabled(), "all-channel collection also enables existing AWS collector")
+	RecordChannelActualAttempt(701, constant.ChannelTypeOpenAI)
+	RecordChannelActualUsage(701, dto.NewOpenAIChatBillingUsage(&dto.Usage{TotalTokens: 120}))
+	RecordChannelActualUsage(701, nil)
+	RecordChannelActualAttempt(702, constant.ChannelTypeAws)
+	FlushBedrockActualUsage()
+	for _, cached := range []bool{true, false} {
+		common.MemoryCacheEnabled = cached
+		got := GetBedrockUsage([]int{701, 702, 703})
+		assert.Equal(t, BedrockUsage{RPM: 1, TPM: 120, Available: true, TPMUnavailable: true}, got[701])
+		assert.Equal(t, BedrockUsage{Available: true}, got[702])
+		assert.Equal(t, BedrockUsage{Available: true}, got[703])
+	}
+	global.ChannelUsageMetricsEnabled = false
+	global.AwsUsageMetricsEnabled = true
+	got := GetBedrockUsage([]int{701, 702})
+	assert.NotContains(t, got, 701)
+	assert.Contains(t, got, 702)
+}
+
+func TestAwsMantleActualUsageUsesExistingAwsMetricsSwitch(t *testing.T) {
+	useBedrockProtectionRedis(t)
+	db := setupChannelSelectAutoGroupsTest(t)
+	global := model_setting.GetGlobalSettings()
+	old := *global
+	t.Cleanup(func() { *global = old })
+	global.ChannelUsageMetricsEnabled = false
+	global.AwsUsageMetricsEnabled = true
+	ch := &model.Channel{Id: 704, Type: constant.ChannelTypeAws}
+	require.NoError(t, db.Create(ch).Error)
+	model.InitChannelCache()
+	RecordProviderActualUsage(704, constant.ChannelTypeAws, dto.NewClaudeMessagesBillingUsage(&dto.ClaudeUsage{InputTokens: 100, OutputTokens: 25, CacheReadInputTokens: 50}))
+	FlushBedrockActualUsage()
+	got := GetBedrockUsage([]int{704})
+	assert.Equal(t, BedrockUsage{TPM: 175, Available: true}, got[704], "AWS-only collection must include Mantle usage without enabling metrics for other providers")
+}

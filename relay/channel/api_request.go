@@ -18,8 +18,10 @@ import (
 	"github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
+	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/gin-gonic/gin"
@@ -498,6 +500,7 @@ func DoWssRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody
 	if info.ChannelSetting.TLSInsecureSkipVerify {
 		dialer.TLSClientConfig = common2.InsecureTLSConfig
 	}
+	// WebSocket generation events are counted by their session owner.
 	targetConn, resp, err := dialer.DialContext(c.Request.Context(), fullRequestURL, targetHeader)
 	if err != nil {
 		statusCode := http.StatusInternalServerError
@@ -567,7 +570,18 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	}
 
 	common2.SetContextKey(c, appconstant.ContextKeyUpstreamRequestOrigin, req.URL.Scheme+"://"+req.URL.Host)
+	metricsAttempted := req.Context().Err() == nil
+	if metricsAttempted {
+		service.RecordChannelActualAttempt(info.ChannelId, info.ChannelType)
+	}
+	if metricsAttempted && info.ChannelType == appconstant.ChannelTypeAws && info.ChannelOtherSettings.AwsApiType == dto.AwsApiTypeMantle && model_setting.IsAwsUsageMetricsEnabled() {
+		service.RecordBedrockActualAttempt(info.ChannelId)
+	}
 	resp, err := relayClient.Do(req)
+	metricsUsageChannel := info.ChannelType != appconstant.ChannelTypeAws || info.ChannelOtherSettings.AwsApiType == dto.AwsApiTypeMantle
+	if metricsAttempted && metricsUsageChannel && (err != nil || resp == nil || resp.StatusCode >= 300) {
+		service.RecordProviderActualUsage(info.ChannelId, info.ChannelType, nil)
+	}
 	if err != nil {
 		// A url.Error quotes the request URL, whose query may carry a
 		// credential: log its operation, the host and the cause only.
@@ -633,6 +647,11 @@ func DoTaskApiRequest(a TaskAdaptor, c *gin.Context, info *common.RelayInfo, req
 		return nil, err
 	}
 	resp, err := doRequest(c, req, info)
+	if err == nil && resp != nil && resp.StatusCode/100 == 2 {
+		// Task submissions have no terminal token usage yet. Never present an
+		// unobserved token count as an authoritative zero.
+		service.RecordProviderActualUsage(info.ChannelId, info.ChannelType, nil)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("do request failed: %w", err)
 	}

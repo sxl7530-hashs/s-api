@@ -230,6 +230,7 @@ type GlobalSettings struct {
 	AwsBetaBlacklist               []string              `json:"aws_beta_blacklist"`
 	AwsContextManagementAutoBeta   bool                  `json:"aws_context_management_auto_beta"`
 	AwsContextManagementBetaModels []string              `json:"aws_context_management_beta_models"`
+	ChannelUsageMetricsEnabled     bool                  `json:"channel_usage_metrics_enabled"`
 	AwsUsageMetricsEnabled         bool                  `json:"aws_usage_metrics_enabled"`
 	Claude5Compat                  Claude5CompatSettings `json:"claude5_compat"`
 	ChannelNameDisplay             string                `json:"channel_name_display"`
@@ -294,7 +295,7 @@ func GetGlobalSettings() *GlobalSettings {
 func IsAwsUsageMetricsEnabled() bool {
 	common.OptionMapRWMutex.RLock()
 	defer common.OptionMapRWMutex.RUnlock()
-	return globalSettings.AwsUsageMetricsEnabled
+	return globalSettings.AwsUsageMetricsEnabled || globalSettings.ChannelUsageMetricsEnabled
 }
 
 func GetClaude5CompatSettings() Claude5CompatSettings {
@@ -482,4 +483,11 @@ func ShouldPreserveEffortTail(modelName string) bool {
 		}
 	}
 	return false
+}
+
+// IsChannelUsageMetricsEnabled enables optional statistics for all providers.
+func IsChannelUsageMetricsEnabled() bool {
+	common.OptionMapRWMutex.RLock()
+	defer common.OptionMapRWMutex.RUnlock()
+	return globalSettings.ChannelUsageMetricsEnabled
 }

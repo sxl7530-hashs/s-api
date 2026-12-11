@@ -36,6 +36,8 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 	usage := &dto.RealtimeUsage{}
 	localUsage := &dto.RealtimeUsage{}
 	sumUsage := &dto.RealtimeUsage{}
+	metricsUsage := newRealtimeMetricsUsageTracker(info.ChannelId)
+	defer metricsUsage.close()
 
 	// The request plugins answer the client and cancel upstream responses
 	// from either reader, so each socket takes one writer at a time.
@@ -129,6 +131,9 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 				localUsage.InputTokenDetails.TextTokens += textToken
 				localUsage.InputTokenDetails.AudioTokens += audioToken
 
+				if realtimeEvent.Type == dto.RealtimeEventTypeResponseCreate {
+					metricsUsage.begin(info.ChannelType)
+				}
 				err = writeTarget(message)
 				if err != nil {
 					errChan <- fmt.Errorf("error writing to target: %v", err)
@@ -170,10 +175,21 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 					return
 				}
 
+				if realtimeEvent.Type == "response.failed" || realtimeEvent.Type == "response.cancelled" || realtimeEvent.Type == "response.canceled" {
+					metricsUsage.finish(nil)
+				} else if realtimeEvent.Type == "response.incomplete" {
+					var terminalUsage *dto.RealtimeUsage
+					if realtimeEvent.Response != nil {
+						terminalUsage = realtimeEvent.Response.Usage
+					}
+					metricsUsage.finish(terminalUsage)
+				}
 				// quota is what a response.done was charged.
 				quota := 0
 				if realtimeEvent.Type == dto.RealtimeEventTypeResponseDone {
 					realtimeUsage := realtimeEvent.Response.Usage
+					metricsUsage.finish(realtimeUsage)
+
 					if realtimeUsage != nil {
 						usage.TotalTokens += realtimeUsage.TotalTokens
 						usage.InputTokens += realtimeUsage.InputTokens

@@ -117,7 +117,12 @@ func TestClaudeStreamFailurePreservesPartialUsageWithoutSuccessfulEnd(t *testing
 					assert.Equal(t, string(relaycommon.ResponseOutcomeCompleted), info.StreamStatus.ResponseOutcome())
 					assert.Equal(t, 10, usage.CompletionTokens)
 				} else {
-					assert.NotContains(t, recorder.Body.String(), "[DONE]")
+					if format == types.RelayFormatOpenAI && ending != "final write failure" {
+						assert.Contains(t, recorder.Body.String(), `"error":`)
+						assert.Contains(t, recorder.Body.String(), "[DONE]")
+					} else {
+						assert.NotContains(t, recorder.Body.String(), "[DONE]")
+					}
 					assert.NotContains(t, recorder.Body.String(), "event: message_stop")
 					if format == types.RelayFormatOpenAIResponses {
 						assert.NotContains(t, recorder.Body.String(), "event: response.completed")

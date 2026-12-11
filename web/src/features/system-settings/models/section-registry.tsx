@@ -68,6 +68,8 @@ const MODELS_SECTIONS = [
             ),
             azure_force_background_enabled:
               settings['global.azure_force_background_enabled'] ?? false,
+            channel_usage_metrics_enabled:
+              settings['global.channel_usage_metrics_enabled'] ?? false,
             aws_usage_metrics_enabled:
               settings['global.aws_usage_metrics_enabled'] ?? false,
             claude5_compat: formatJsonForEditor(

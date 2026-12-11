@@ -320,11 +320,19 @@ export function ChannelsTable() {
     [rawChannels]
   )
   const usageVisible = columnVisibility.throughput === true
-  const { data: usageResponse, isError: isUsageError, isFetching: isUsageFetching, refetch: refetchUsage } = useQuery({
+  const {
+    data: usageResponse,
+    isError: isUsageError,
+    isFetching: isUsageFetching,
+    refetch: refetchUsage,
+  } = useQuery({
     queryKey: ['channels', 'usage', channelIDs],
-    queryFn: async () => requireServerSuccess(await getChannelUsage(channelIDs)),
+    queryFn: async () =>
+      requireServerSuccess(await getChannelUsage(channelIDs)),
     enabled: usageVisible && channelIDs.length > 0,
     staleTime: 10_000,
+    refetchInterval: usageVisible ? 10_000 : false,
+    refetchIntervalInBackground: false,
     retry: false,
     meta: { errorToast: false },
   })

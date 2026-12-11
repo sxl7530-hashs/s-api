@@ -82,6 +82,9 @@ type TokenCountMeta struct {
 }
 
 type RelayInfo struct {
+	// ChannelMetricsUsage is an optional upstream snapshot, isolated from billing estimates.
+	ChannelMetricsUsage *dto.BillingUsage
+
 	TokenId           int
 	TokenKey          string
 	TokenGroup        string

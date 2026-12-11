@@ -425,6 +425,9 @@ export function ApiKeysMutateDrawer({
                         options={groups}
                         value={field.value}
                         onValueChange={(group) => {
+                          form.setValue('token_group_profile_id', 0, {
+                            shouldDirty: true,
+                          })
                           field.onChange(group)
                           if (group === 'auto') {
                             form.setValue('cross_group_retry', true, {
@@ -443,6 +446,32 @@ export function ApiKeysMutateDrawer({
                   </FormItem>
                 )}
               />
+
+              {backendHasAuto && selectedGroup !== 'auto' && (
+                <Button
+                  type='button'
+                  variant='outline'
+                  onClick={() => {
+                    form.setValue('token_group_profile_id', 0, {
+                      shouldDirty: true,
+                    })
+                    form.setValue('group', 'auto', { shouldDirty: true })
+                    form.setValue('auto_groups_mode', 'custom', {
+                      shouldDirty: true,
+                    })
+                    form.setValue(
+                      'auto_groups',
+                      selectedGroup ? [selectedGroup] : [],
+                      { shouldDirty: true }
+                    )
+                    form.setValue('cross_group_retry', true, {
+                      shouldDirty: true,
+                    })
+                  }}
+                >
+                  {t('Select groups')}
+                </Button>
+              )}
 
               {selectedGroup === 'auto' && (
                 <FormField
@@ -464,6 +493,9 @@ export function ApiKeysMutateDrawer({
                           globalOptions={globalAutoGroupOptions}
                           maxCount={maxAutoGroups}
                           onChange={(value) => {
+                            form.setValue('token_group_profile_id', 0, {
+                              shouldDirty: true,
+                            })
                             form.setValue('auto_groups_mode', value.mode, {
                               shouldDirty: true,
                               shouldValidate: false,

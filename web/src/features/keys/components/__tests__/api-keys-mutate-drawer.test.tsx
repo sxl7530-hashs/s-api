@@ -86,14 +86,14 @@ function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
   }
 }
 
-async function renderCreateDrawer(): Promise<void> {
+async function renderCreateDrawer(defaultUseAutoGroup = true): Promise<void> {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   const freshAt = Date.now() + 60_000
   queryClient.setQueryData(
     ['status'],
-    { default_use_auto_group: true },
+    { default_use_auto_group: defaultUseAutoGroup },
     { updatedAt: freshAt }
   )
   queryClient.setQueryData(
@@ -235,6 +235,28 @@ describe('API keys mutate drawer Auto group integration', () => {
       expect(payload.auto_groups).toEqual([])
       expect(payload.cross_group_retry).toBe(true)
     }
+  })
+
+  test('opens multiple group selection from a single-group default and saves both groups', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer(false)
+    selectComboboxOption(getControlByLabel('Group'), 'Standard access')
+    fireEvent.click(screen.getByRole('button', { name: 'Select groups' }))
+    const order = getControlByLabel('Auto group order')
+    const add = order.querySelector<HTMLButtonElement>(
+      'button[role="combobox"]'
+    )
+    if (!add) throw new Error('Expected Auto group order combobox')
+    selectComboboxOption(add, 'Priority access')
+    changeInput(getControlByLabel('Name'), 'multiple-groups')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]).toMatchObject({
+      group: 'auto',
+      auto_groups: ['default', 'vip'],
+      cross_group_retry: true,
+    })
   })
 
   test('submits a custom group order selected from the inherited Auto route', async () => {
@@ -408,4 +430,84 @@ describe('API keys mutate drawer user quota query switch', () => {
     await waitFor(() => expect(createdPayloads).toHaveLength(1))
     expect(createdPayloads[0]?.allow_user_quota_query).toBe(false)
   })
+})
+
+describe('API key routing profile and manual groups', () => {
+  test.each(['keep', 'single', 'multiple', 'inherit'] as const)(
+    'preserves a profile until explicitly choosing %s routing',
+    async (selection) => {
+      installApiFixtures([])
+      const key: ApiKey = {
+        id: 41,
+        name: 'profile-key',
+        key: '',
+        status: 1,
+        remain_quota: 0,
+        used_quota: 0,
+        unlimited_quota: true,
+        expired_time: -1,
+        created_time: 1,
+        accessed_time: 0,
+        group: 'auto',
+        auto_groups: [],
+        cross_group_retry: true,
+        model_limits_enabled: false,
+        model_limits: '',
+        allow_ips: '',
+        allow_user_quota_query: true,
+        token_group_profile_id: 7,
+      }
+      const getFixture = apiClient.get
+      vi.spyOn(apiClient, 'get').mockImplementation((url) => {
+        if (url === '/api/token/41') {
+          return Promise.resolve({ data: { success: true, data: key } })
+        }
+        return getFixture(url)
+      })
+      const put = vi
+        .spyOn(api, 'put')
+        .mockResolvedValue({ data: { success: true } })
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      })
+      renderedDrawer = { queryClient }
+      render(
+        <QueryClientProvider client={queryClient}>
+          <I18nextProvider i18n={i18n}>
+            <ApiKeysProvider>
+              <ApiKeysMutateDrawer
+                open
+                currentRow={key}
+                onOpenChange={() => undefined}
+              />
+            </ApiKeysProvider>
+          </I18nextProvider>
+        </QueryClientProvider>
+      )
+      await waitFor(() =>
+        expect(findButton('Save changes', true)).toBeEnabled()
+      )
+      if (selection === 'single') {
+        selectComboboxOption(getControlByLabel('Group'), 'Standard access')
+      }
+      if (selection === 'multiple' || selection === 'inherit') {
+        const add = getControlByLabel(
+          'Auto group order'
+        ).querySelector<HTMLButtonElement>('button[role="combobox"]')
+        if (!add) throw new Error('Expected Auto group order combobox')
+        selectComboboxOption(add, 'Priority access')
+        if (selection === 'inherit') {
+          fireEvent.click(findButton('Restore global Auto', true))
+        }
+      }
+      changeInput(getControlByLabel('Name'), 'updated-profile-key')
+      fireEvent.click(findButton('Save changes', true))
+      await waitFor(() => expect(put).toHaveBeenCalled())
+      expect(put.mock.calls[0][1]).toMatchObject({
+        token_group_profile_id: selection === 'keep' ? 7 : 0,
+        group: selection === 'single' ? 'default' : 'auto',
+        auto_groups: selection === 'multiple' ? ['vip'] : [],
+      })
+    }
+  )
 })

@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -44,6 +45,9 @@ func OpenaiTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 					logger.LogError(c, err.Error())
 					sr.Error(err)
 				} else if simpleResponse.Usage.TotalTokens != 0 {
+					if model_setting.IsChannelUsageMetricsEnabled() {
+						info.ChannelMetricsUsage = dto.NewOpenAIResponsesBillingUsage(&simpleResponse.Usage)
+					}
 					usage.PromptTokens = simpleResponse.Usage.InputTokens
 					usage.CompletionTokens = simpleResponse.OutputTokens
 					usage.TotalTokens = simpleResponse.TotalTokens
@@ -130,6 +134,9 @@ func OpenaiSTTHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 	if err := common.Unmarshal(responseBody, &responseData); err == nil && responseData.Usage != nil {
 		if responseData.Usage.TotalTokens > 0 {
 			usage := responseData.Usage
+			if model_setting.IsChannelUsageMetricsEnabled() {
+				info.ChannelMetricsUsage = dto.NewOpenAIResponsesBillingUsage(usage)
+			}
 			if usage.PromptTokens == 0 {
 				usage.PromptTokens = usage.InputTokens
 			}

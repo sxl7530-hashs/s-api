@@ -293,6 +293,9 @@ func doRequest(req *http.Request, info *relaycommon.RelayInfo) (*http.Response, 
 	if err != nil {
 		return nil, fmt.Errorf("new proxy http client failed: %w", err)
 	}
+	if req.Method == http.MethodPost {
+		service.RecordChannelActualAttempt(info.ChannelId, info.ChannelType)
+	}
 	resp, err := client.Do(req)
 	if err != nil { // 增加对 client.Do(req) 返回错误的检查
 		return nil, fmt.Errorf("client.Do failed: %w", err)

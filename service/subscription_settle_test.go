@@ -270,3 +270,19 @@ func TestRecalculateTaskQuota_SubscriptionOverrunCapsPlan(t *testing.T) {
 	assert.Equal(t, model.LogTypeConsume, log.Type)
 	assert.Equal(t, actualQuota-preConsumed, log.Quota)
 }
+
+func TestSubscriptionSettlementAcrossConfiguredDatabases(t *testing.T) {
+	database := useProviderPluginDatabase(t)
+	require.NoError(t, database.AutoMigrate(&model.UserSubscription{}))
+	t.Cleanup(func() { require.NoError(t, database.Migrator().DropTable(&model.UserSubscription{})) })
+	sub := &model.UserSubscription{UserId: 901, AmountTotal: 100, AmountUsed: 40, Status: "active"}
+	require.NoError(t, database.Create(sub).Error)
+	for _, tc := range []struct{ delta, applied, used int64 }{{75, 60, 100}, {math.MaxInt64, 0, 100}, {-500, -100, 0}, {40, 40, 40}} {
+		applied, err := model.SettleUserSubscriptionDelta(sub.Id, tc.delta)
+		require.NoError(t, err)
+		assert.Equal(t, tc.applied, applied)
+		var stored model.UserSubscription
+		require.NoError(t, database.First(&stored, sub.Id).Error)
+		assert.Equal(t, tc.used, stored.AmountUsed)
+	}
+}

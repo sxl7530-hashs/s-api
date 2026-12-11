@@ -616,7 +616,13 @@ func TestAwsStreamFailureDoesNotEmitSuccessfulTerminalEvent(t *testing.T) {
 			}
 			assert.True(t, info.StreamStatus.HasErrors())
 			assert.Equal(t, string(relaycommon.ResponseOutcomeFailed), info.StreamStatus.ResponseOutcome())
-			assert.NotContains(t, recorder.Body.String(), "[DONE]")
+			if tc.partial && tc.format != relaytypes.RelayFormatClaude {
+				assert.Contains(t, recorder.Body.String(), `"error":`)
+				assert.Contains(t, recorder.Body.String(), "[DONE]")
+			} else {
+				assert.NotContains(t, recorder.Body.String(), "[DONE]")
+			}
+			assert.NotContains(t, recorder.Body.String(), `"finish_reason":"stop"`)
 			assert.NotContains(t, recorder.Body.String(), "event: message_stop")
 			service.FlushBedrockActualUsage()
 			assert.Equal(t, "1", server.HGet("bedrock:actual-usage:v1:{81}", "unknown"), "failed streams must mark TPM incomplete")

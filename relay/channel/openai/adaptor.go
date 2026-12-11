@@ -787,6 +787,9 @@ func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycom
 		}
 	case relayconstant.RelayModeResponsesCompact:
 		usage, err = OaiResponsesCompactionHandler(c, resp)
+		if u, ok := usage.(*dto.Usage); ok && model_setting.IsChannelUsageMetricsEnabled() {
+			info.ChannelMetricsUsage = dto.NewOpenAIResponsesBillingUsage(u)
+		}
 	default:
 		if info.IsStream {
 			usage, err = OaiStreamHandler(c, info, resp)

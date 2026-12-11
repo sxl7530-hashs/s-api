@@ -24,6 +24,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/relayconvert"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -54,6 +55,10 @@ func patchGeminiZeroCompletionUsage(c *gin.Context, info *relaycommon.RelayInfo,
 	inlineTokens, _ := inlineOutput.estimate()
 	if responseText == "" && inlineTokens == 0 {
 		return
+	}
+	// Keep upstream facts separate from the completion estimate used for settlement.
+	if model_setting.IsChannelUsageMetricsEnabled() {
+		info.ChannelMetricsUsage = dto.CloneBillingUsage(usage.BillingUsage)
 	}
 	estimated := service.ResponseText2Usage(c, responseText, info.UpstreamModelName, usage.PromptTokens)
 	usage.CompletionTokens = estimated.CompletionTokens

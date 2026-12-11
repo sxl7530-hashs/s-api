@@ -631,5 +631,6 @@ func takeAzureBackgroundFinalUsage(info *relaycommon.RelayInfo, usage *dto.Usage
 	if final.TotalTokens == 0 {
 		return usage
 	}
+	service.CaptureResponsesMetricsUsage(info, final)
 	return final
 }
