@@ -881,13 +881,7 @@ func awsStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor) (
 	info.StreamStatus = relaycommon.NewStreamStatus()
 	info.StreamStatus.RequireTerminal()
 
-	claudeInfo := &claude.ClaudeResponseInfo{
-		ResponseId:   helper.GetResponseID(c),
-		Created:      common.GetTimestamp(),
-		Model:        info.UpstreamModelName,
-		ResponseText: strings.Builder{},
-		Usage:        &dto.Usage{},
-	}
+	claudeStream := claude.NewStream(c, info)
 
 	actualUsage := bedrockActualTokenUsage{}
 	metricsEnabled := a.collectActualUsage
@@ -915,7 +909,6 @@ func awsStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor) (
 		pingEvents = ticker.C
 	}
 	var responseErr *types.NewAPIError
-	started := false
 streamLoop:
 	for {
 		select {
@@ -948,12 +941,12 @@ streamLoop:
 					actualUsage.observe(v.Value.Bytes)
 				}
 				info.SetFirstResponseTime()
-				respErr := claude.HandleStreamResponseData(c, info, claudeInfo, string(v.Value.Bytes))
+				respErr := claudeStream.HandleData(c, info, string(v.Value.Bytes))
 				if respErr != nil {
-					usage, err := claude.HandleStartedStreamError(c, info, claudeInfo, started, respErr)
+					info.StreamStatus.RecordError(respErr.Error())
+					usage, err := claudeStream.Finish(c, info, respErr)
 					return err, usage
 				}
-				started = true
 			case *bedrockruntimeTypes.UnknownUnionMember:
 				fmt.Println(common.LogText("unknown tag: %v", v.Tag))
 				responseErr = types.NewError(errors.New("unknown response type"), types.ErrorCodeInvalidRequest)
@@ -968,7 +961,8 @@ streamLoop:
 
 	if requestContext.Err() != nil {
 		info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonClientGone, requestContext.Err())
-		info.StreamStatus.MarkCancelled()
+		usage, err := claudeStream.Finish(c, info, nil)
+		return err, usage
 	} else {
 		streamErr := stream.Err()
 		if streamErr == nil {
@@ -985,15 +979,15 @@ streamLoop:
 			info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonScannerErr, responseErr)
 			info.StreamStatus.RecordError("Bedrock response stream failed")
 			info.StreamStatus.MarkFailed(string(responseErr.GetErrorCode()), string(responseErr.GetErrorType()), responseErr.StatusCode)
-			usage, err := claude.HandleStartedStreamError(c, info, claudeInfo, started || c.Writer.Written(), responseErr)
+			usage, err := claudeStream.Finish(c, info, responseErr)
 			return err, usage
 		} else {
 			info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonDone, nil)
 			service.RecordBedrockNonThrottle(info.ChannelId, info.ChannelSetting.BedrockProtection)
 		}
 	}
-	claude.HandleStreamFinalResponse(c, info, claudeInfo)
-	return nil, claudeInfo.Usage
+	usage, streamErr := claudeStream.Finish(c, info, nil)
+	return streamErr, usage
 }
 
 // Nova模型处理函数

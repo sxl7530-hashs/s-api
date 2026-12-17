@@ -37,6 +37,8 @@ type ChannelSettings struct {
 	// verification, such as self-signed ones, for this channel only.
 	TLSInsecureSkipVerify bool                       `json:"tls_insecure_skip_verify,omitempty"`
 	BedrockProtection     *BedrockProtectionSettings `json:"bedrock_protection,omitempty"`
+	// NoChargeEmptyFailure refunds a stream that ends without an upstream event.
+	NoChargeEmptyFailure bool `json:"no_charge_empty_failure,omitempty"`
 	// RequestPlugins lists the request plugin instances the channel binds,
 	// by instance id, in run order.
 	RequestPlugins []string `json:"request_plugins,omitempty"`

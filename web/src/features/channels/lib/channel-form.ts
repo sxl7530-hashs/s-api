@@ -308,6 +308,7 @@ export const channelFormSchema = z
     http_protocol: z.enum(['auto', 'http1']).optional(),
     http2_connection_shards: z.number().int().optional(),
     tls_insecure_skip_verify: z.boolean().optional(),
+    no_charge_empty_failure: z.boolean().optional(),
     bedrock_rate_limit_enabled: z.boolean().optional(),
     bedrock_rpm: z.number().int().min(0).max(10_000_000).optional(),
     bedrock_tpm: z.number().int().min(0).max(1_000_000_000).optional(),
@@ -683,6 +684,7 @@ export function transformChannelToFormDefaults(
     http_protocol: HTTP_PROTOCOL_AUTO as 'auto' | 'http1',
     http2_connection_shards: 1,
     tls_insecure_skip_verify: false,
+    no_charge_empty_failure: false,
     bedrock_rate_limit_enabled: false,
     bedrock_rpm: 0,
     bedrock_tpm: 0,
@@ -729,6 +731,7 @@ export function transformChannelToFormDefaults(
         http_protocol: protocol,
         http2_connection_shards: protocol === HTTP_PROTOCOL_HTTP1 ? 1 : shards,
         tls_insecure_skip_verify: parsed.tls_insecure_skip_verify === true,
+        no_charge_empty_failure: parsed.no_charge_empty_failure === true,
         bedrock_rate_limit_enabled:
           parsed.bedrock_protection?.rate_limit_enabled === true,
         bedrock_rpm: parsed.bedrock_protection?.rpm || 0,
@@ -940,6 +943,9 @@ export function buildSettingJSON(formData: ChannelFormValues): string {
       formData.responses_websocket_enabled === true,
     system_prompt: formData.system_prompt || '',
     system_prompt_override: formData.system_prompt_override || false,
+    no_charge_empty_failure: formData.no_charge_empty_failure === true
+      ? true
+      : undefined,
   }
 
   const protocol = normalizeHttpProtocol(formData.http_protocol)

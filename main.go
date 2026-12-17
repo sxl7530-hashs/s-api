@@ -289,6 +289,8 @@ func main() {
 	service.FlushBedrockActualUsage()
 	if err := srv.Shutdown(ctx); err != nil {
 		common.SysError(common.LogText("server forced to shutdown: %v", err))
+	} else if err := controller.WaitForAccountEmails(ctx); err != nil {
+		common.SysError(common.LogText("Timed out waiting for account emails during shutdown"))
 	}
 	service.FlushBedrockActualUsage()
 	if pprofServer != nil {

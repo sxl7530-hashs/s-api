@@ -139,6 +139,7 @@ describe('Bedrock protection channel settings', () => {
       bedrock_retry_backoff_enabled: true,
       bedrock_retry_backoff_base_ms: 100,
       bedrock_retry_backoff_max_ms: 1000,
+      no_charge_empty_failure: true,
     })
     const defaults = transformChannelToFormDefaults(
       channelSchema.parse({
@@ -183,7 +184,43 @@ describe('Bedrock protection channel settings', () => {
       bedrock_retry_backoff_enabled: true,
       bedrock_retry_backoff_base_ms: 100,
       bedrock_retry_backoff_max_ms: 1000,
+      no_charge_empty_failure: true,
     })
+  })
+
+  test('round trips empty-stream failure handling without losing Bedrock protection', () => {
+    const setting = buildSettingJSON({
+      ...CHANNEL_FORM_DEFAULT_VALUES,
+      type: 33,
+      no_charge_empty_failure: true,
+      bedrock_rate_limit_enabled: true,
+      bedrock_rpm: 120,
+    })
+    const parsed = JSON.parse(setting)
+
+    expect(parsed.no_charge_empty_failure).toBe(true)
+    expect(parsed.bedrock_protection.rate_limit_enabled).toBe(true)
+    expect(parsed.bedrock_protection.rpm).toBe(120)
+    expect(
+      transformChannelToFormDefaults(
+        channelSchema.parse({
+          id: 33,
+          name: 'Bedrock',
+          type: 33,
+          key: '',
+          status: 1,
+          models: 'claude',
+          group: 'default',
+          created_time: 0,
+          test_time: 0,
+          response_time: 0,
+          balance_updated_time: 0,
+          setting,
+          settings: '{}',
+          channel_info: {},
+        })
+      ).no_charge_empty_failure
+    ).toBe(true)
   })
 
   test.each([

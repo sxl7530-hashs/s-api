@@ -2715,3 +2715,24 @@ func TestNativeRouteCredentialRewritesOnlyTheVendorsOwnForm(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeReadCredentialRemovesAlternateAPIKeyHeader(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	var authorization string
+	var apiKeyHeaders []string
+	router.GET("/vendor/v1/models", NativeReadCredential(""), func(c *gin.Context) {
+		authorization = c.GetHeader("Authorization")
+		apiKeyHeaders = c.Request.Header.Values("x-api-key")
+		c.Status(http.StatusNoContent)
+	})
+	request := httptest.NewRequest(http.MethodGet, "/vendor/v1/models", nil)
+	request.Header.Set("Authorization", "Bearer selected-token")
+	request.Header.Set("x-api-key", "alternate-token")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusNoContent, response.Code)
+	assert.Equal(t, "Bearer selected-token", authorization)
+	assert.Empty(t, apiKeyHeaders, "TokenAuth treats x-api-key as authoritative on /v1/models paths")
+}

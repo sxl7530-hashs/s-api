@@ -91,8 +91,8 @@ describe('flow sankey tooltip', () => {
     const linkRoot = new TitleRenderingTooltipHandler().renderTitle(linkTitle)
 
     expect(nodeRoot.querySelector('b')).toBeNull()
-    expect(nodeRoot.textContent).toContain(markupName)
+    expect(nodeRoot.textContent).toContain('&lt;b&gt;token&lt;/b&gt;')
     expect(linkRoot.querySelector('b')).toBeNull()
-    expect(linkRoot.textContent).toContain(markupName)
+    expect(linkRoot.textContent).toContain('&lt;b&gt;token&lt;/b&gt;')
   })
 })

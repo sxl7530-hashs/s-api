@@ -235,6 +235,35 @@ func GetRandomSatisfiedChannel(
 	return nil, errors.New("channel not found")
 }
 
+// PickWeightedChannel chooses a channel from a same-priority candidate set.
+// Zero-weight sets are distributed uniformly, matching normal channel routing.
+func PickWeightedChannel(channels []*Channel) (*Channel, error) {
+	if len(channels) == 0 {
+		return nil, errors.New("no channel found")
+	}
+	totalWeight := 0
+	for _, channel := range channels {
+		totalWeight += channel.GetWeight()
+	}
+	smoothingFactor := 1
+	smoothingAdjustment := 0
+	if totalWeight == 0 {
+		totalWeight = len(channels) * 100
+		smoothingAdjustment = 100
+	} else if totalWeight/len(channels) < 10 {
+		smoothingFactor = 100
+		totalWeight *= smoothingFactor
+	}
+	randomWeight := rand.Intn(totalWeight)
+	for _, channel := range channels {
+		randomWeight -= channel.GetWeight()*smoothingFactor + smoothingAdjustment
+		if randomWeight < 0 {
+			return channel, nil
+		}
+	}
+	return nil, errors.New("channel not found")
+}
+
 func CacheGetChannel(id int) (*Channel, error) {
 	if !common.MemoryCacheEnabled {
 		return GetChannelById(id, true)

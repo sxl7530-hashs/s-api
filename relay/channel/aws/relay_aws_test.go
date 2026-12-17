@@ -1854,7 +1854,7 @@ func TestAwsStreamHandlerStopsAtClientCancellation(t *testing.T) {
 		go func() {
 			defer writer.Close()
 			initialEvents := []string{
-				`{"type":"message_start","message":{"id":"msg_test","type":"message","role":"assistant","model":"claude-test","content":[],"usage":{"input_tokens":100,"output_tokens":1}}}`,
+				`{"type":"message_start","message":{"id":"msg_test","type":"message","role":"assistant","model":"claude-test","content":[],"usage":{"input_tokens":100,"output_tokens":0}}}`,
 				`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
 				`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"partial"}}`,
 			}
@@ -1910,6 +1910,11 @@ func TestAwsStreamHandlerStopsAtClientCancellation(t *testing.T) {
 	require.ErrorIs(t, upstreamContext.Err(), context.Canceled)
 	require.Nil(t, result.err)
 	require.NotNil(t, result.usage)
+	assert.Equal(t, 100, result.usage.PromptTokens)
+	assert.Positive(t, result.usage.CompletionTokens, "the client received text before the final usage frame")
+	canonical, ok := result.usage.BillingUsage.CanonicalUsage()
+	require.True(t, ok)
+	assert.Equal(t, result.usage.CompletionTokens, canonical.CompletionTokens)
 	assert.Equal(t, bodyLengthBeforeCancel, responseWriter.Body.Len())
 	assert.NotContains(t, responseWriter.Body.String(), "[DONE]")
 

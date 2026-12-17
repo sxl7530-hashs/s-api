@@ -318,6 +318,9 @@ func StreamErrorData(c *gin.Context, format types.RelayFormat, apiError *types.N
 		status = relaycommon.NewStreamStatus()
 		common.SetContextKey(c, constant.ContextKeyResponseStreamStatus, status)
 	}
+	if format == types.RelayFormatOpenAIResponses && status.ResponseFailed() {
+		return
+	}
 	status.MarkFailed(string(apiError.GetErrorCode()), string(apiError.GetErrorType()), apiError.StatusCode)
 	upstreamURLs := common.UpstreamAddresses(c)
 	if format == types.RelayFormatClaude {

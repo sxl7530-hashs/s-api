@@ -426,6 +426,11 @@ func TestDistributeHidesTaskPluginDetailsButLogsDiagnostics(t *testing.T) {
 	channel := &model.Channel{Type: constant.ChannelTypeKling, Group: group, Models: "task-model", Status: common.ChannelStatusManuallyDisabled}
 	require.NoError(t, db.Create(channel).Error)
 	require.NoError(t, channel.AddAbilities(db))
+	// Keep a usable key in the group so the response exercises the
+	// task-plugin diagnostic instead of the higher-priority empty-group error.
+	keyChannel := &model.Channel{Type: constant.ChannelTypeOpenAI, Group: group, Models: "unrelated-model", Key: "test-key", Status: common.ChannelStatusEnabled}
+	require.NoError(t, db.Create(keyChannel).Error)
+	require.NoError(t, keyChannel.AddAbilities(db))
 	common.MemoryCacheEnabled = true
 	model.InitChannelCache()
 	for _, locale := range []struct{ language, message string }{
