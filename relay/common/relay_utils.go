@@ -79,6 +79,7 @@ func isSensitiveURLQueryKey(key string) bool {
 		"refresh_token",
 		"id_token",
 		"token",
+		"turnstile",
 		"authorization",
 		"auth",
 		"client_secret",
@@ -169,7 +170,7 @@ func validateMultipartTaskRequest(c *gin.Context, info *RelayInfo, action string
 		Mode:     formData.Get("mode"),
 		Image:    formData.Get("image"),
 		Size:     formData.Get("size"),
-		Metadata: make(map[string]interface{}),
+		Metadata: make(map[string]any),
 	}
 
 	if durationStr := formData.Get("seconds"); durationStr != "" {
